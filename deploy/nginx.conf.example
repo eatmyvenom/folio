@@ -1,0 +1,162 @@
+# nginx reverse proxy for jh-photo (Jacob Hagan Photography)
+#
+# Designed for Cloudflare Full (strict) SSL: Cloudflare ↔ origin runs over HTTPS
+# on :443 using a Cloudflare-issued Origin Certificate. See deploy/cloudflare.md
+# for cert generation. Origin :80 exists only to redirect to :443 as defense in
+# depth — under normal Cloudflare operation, all CF↔origin traffic hits :443.
+#
+# `${DOMAIN}` is a placeholder — substitute it before installing. Two options:
+#
+#   # Option A: envsubst (POSIX-y, only expands the vars you list)
+#   DOMAIN=jacobhagan.com envsubst '${DOMAIN}' \
+#     < deploy/nginx.conf.example \
+#     > /etc/nginx/sites-available/jh-photo
+#
+#   # Option B: sed (no extra deps)
+#   sed 's/${DOMAIN}/jacobhagan.com/g' deploy/nginx.conf.example \
+#     | sudo tee /etc/nginx/sites-available/jh-photo >/dev/null
+#
+# Note: nginx's own variables ($host, $request_uri, …) use plain `$` and are
+# left alone by `envsubst '${DOMAIN}'` — only the listed vars get expanded.
+#
+# Full install steps live in deploy/README.md.
+
+# --- Optional: trust X-Forwarded-* from Cloudflare so logs / Next.js see real client IPs.
+# Add the `set_real_ip_from` lines (one per CF range) inside the http {} block in
+# /etc/nginx/nginx.conf, NOT here. Keep the list current:
+#   https://www.cloudflare.com/ips-v4 / https://www.cloudflare.com/ips-v6
+#
+#   set_real_ip_from 173.245.48.0/20;
+#   set_real_ip_from 103.21.244.0/22;
+#   ...
+#   real_ip_header CF-Connecting-IP;
+
+# Upstream — Next.js bound to loopback by PM2 (HOSTNAME=127.0.0.1, PORT=3000)
+upstream jh_photo {
+  server 127.0.0.1:3000;
+  keepalive 32;                          # reuse upstream connections
+}
+
+# ---------------------------------------------------------------------------
+# :80 — redirect to :443. Cloudflare's "Always Use HTTPS" already redirects
+# browser traffic, but this catches any path that hits the origin directly.
+# ---------------------------------------------------------------------------
+server {
+  listen 80;
+  listen [::]:80;
+  server_name ${DOMAIN} www.${DOMAIN};
+
+  # Health check on :80 — handy for monitoring without going through TLS
+  location = /nginx-health {
+    access_log off;
+    return 200 "ok\n";
+    add_header Content-Type text/plain;
+  }
+
+  # Everything else → https
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+# ---------------------------------------------------------------------------
+# :443 — primary server. Cloudflare Origin Certificate terminates TLS here.
+# ---------------------------------------------------------------------------
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;                              # nginx ≥ 1.25 syntax (replaces `listen … http2`)
+  server_name ${DOMAIN} www.${DOMAIN};
+
+  # Cloudflare Origin Certificate (15-year, CF-only chain — not publicly trusted)
+  # Generated via Cloudflare dashboard → SSL/TLS → Origin Server → Create Certificate.
+  ssl_certificate     /etc/nginx/ssl/jh-photo.cert.pem;
+  ssl_certificate_key /etc/nginx/ssl/jh-photo.key.pem;
+
+  # Modern TLS only
+  ssl_protocols       TLSv1.2 TLSv1.3;
+  ssl_ciphers         HIGH:!aNULL:!MD5;
+  ssl_prefer_server_ciphers off;
+  ssl_session_cache   shared:SSL:10m;
+  ssl_session_timeout 1d;
+  ssl_session_tickets off;
+
+  # Optional hardening: only accept connections authenticated by Cloudflare's
+  # client cert (Authenticated Origin Pulls). Uncomment AFTER enabling AOP in
+  # the Cloudflare dashboard, and after downloading the CF AOP root cert.
+  #   ssl_client_certificate /etc/nginx/ssl/cloudflare-authenticated-origin-pull-ca.pem;
+  #   ssl_verify_client on;
+
+  client_max_body_size 10m;              # portfolio is read-only — generous slack
+
+  # gzip — Cloudflare also compresses, but origin compression helps cache MISS responses
+  gzip on;
+  gzip_vary on;
+  gzip_proxied any;
+  gzip_comp_level 6;
+  gzip_min_length 1024;
+  gzip_types
+    text/plain
+    text/css
+    text/javascript
+    application/javascript
+    application/json
+    application/xml
+    image/svg+xml
+    font/woff2;
+
+  # ----- cache: hashed Next.js build assets are immutable for a year ------
+  location /_next/static/ {
+    proxy_pass http://jh_photo;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    access_log off;
+  }
+
+  # ----- cache: portfolio images, fonts ------------------------------------
+  location ~* \.(?:jpg|jpeg|png|webp|avif|gif|ico|svg|woff2?|ttf|otf|eot)$ {
+    proxy_pass http://jh_photo;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    add_header Cache-Control "public, max-age=2592000" always;   # 30d
+    access_log off;
+  }
+
+  # ----- everything else → Next.js -----------------------------------------
+  location / {
+    proxy_pass http://jh_photo;
+    proxy_http_version 1.1;
+
+    # Forwarded headers — Next.js trusts these when running behind a proxy
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;                  # https here on :443
+    proxy_set_header X-Forwarded-Host  $host;
+
+    # Pass CF metadata through (handy for debugging / geo)
+    proxy_set_header CF-Connecting-IP  $http_cf_connecting_ip;
+    proxy_set_header CF-Ray            $http_cf_ray;
+    proxy_set_header CF-IPCountry      $http_cf_ipcountry;
+
+    # Websocket / connection upgrade hygiene (HMR isn't a thing in prod, harmless)
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+
+    # Sane timeouts
+    proxy_connect_timeout 5s;
+    proxy_send_timeout    60s;
+    proxy_read_timeout    60s;
+
+    # Reuse upstream connections (overrides the Upgrade-driven Connection above when no upgrade)
+    proxy_set_header Connection "";
+  }
+
+  # Health check on https for end-to-end probes
+  location = /nginx-health {
+    access_log off;
+    return 200 "ok\n";
+    add_header Content-Type text/plain;
+  }
+}
