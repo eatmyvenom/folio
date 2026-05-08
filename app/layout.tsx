@@ -33,8 +33,8 @@ export const metadata: Metadata = {
     template: "%s · JH Photography",
   },
   description:
-    "Wedding, event, and portrait photography by Jacob Hagan — based in Orange County, CA.",
-  metadataBase: new URL("https://jacobhaganphoto.com"),
+    "Portraits, couples, and lifestyle photography by Jacob Hagan, based in Orange County, CA.",
+  metadataBase: new URL("https://jacobh.photos"),
   applicationName: "JH Photography",
   authors: [{ name: "Jacob Hagan" }],
   creator: "Jacob Hagan",

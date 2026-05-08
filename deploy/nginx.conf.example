@@ -1,19 +1,19 @@
 # nginx reverse proxy for jh-photo (Jacob Hagan Photography)
 #
-# Designed for Cloudflare Full (strict) SSL: Cloudflare ↔ origin runs over HTTPS
-# on :443 using a Cloudflare-issued Origin Certificate. See deploy/cloudflare.md
-# for cert generation. Origin :80 exists only to redirect to :443 as defense in
-# depth — under normal Cloudflare operation, all CF↔origin traffic hits :443.
+# Designed for Cloudflare Flexible SSL: Cloudflare ↔ origin runs over plain HTTP
+# on :80. The browser sees HTTPS via Cloudflare's edge cert, but origin doesn't
+# need its own cert. Easier to set up; tradeoff is the CF↔origin hop is in clear
+# text (anyone with origin IP can read it). Acceptable for a static portfolio.
 #
 # `${DOMAIN}` is a placeholder — substitute it before installing. Two options:
 #
 #   # Option A: envsubst (POSIX-y, only expands the vars you list)
-#   DOMAIN=jacobhagan.com envsubst '${DOMAIN}' \
+#   DOMAIN=jacobh.photos envsubst '${DOMAIN}' \
 #     < deploy/nginx.conf.example \
 #     > /etc/nginx/sites-available/jh-photo
 #
 #   # Option B: sed (no extra deps)
-#   sed 's/${DOMAIN}/jacobhagan.com/g' deploy/nginx.conf.example \
+#   sed 's/${DOMAIN}/jacobh.photos/g' deploy/nginx.conf.example \
 #     | sudo tee /etc/nginx/sites-available/jh-photo >/dev/null
 #
 # Note: nginx's own variables ($host, $request_uri, …) use plain `$` and are
@@ -25,67 +25,22 @@
 # Add the `set_real_ip_from` lines (one per CF range) inside the http {} block in
 # /etc/nginx/nginx.conf, NOT here. Keep the list current:
 #   https://www.cloudflare.com/ips-v4 / https://www.cloudflare.com/ips-v6
-#
-#   set_real_ip_from 173.245.48.0/20;
-#   set_real_ip_from 103.21.244.0/22;
-#   ...
-#   real_ip_header CF-Connecting-IP;
 
-# Upstream — Next.js bound to loopback by PM2 (HOSTNAME=127.0.0.1, PORT=3000)
+# Upstream — Next.js bound to loopback by PM2 (HOSTNAME=127.0.0.1, PORT=8091)
 upstream jh_photo {
-  server 127.0.0.1:3000;
+  server 127.0.0.1:8091;
   keepalive 32;                          # reuse upstream connections
 }
 
 # ---------------------------------------------------------------------------
-# :80 — redirect to :443. Cloudflare's "Always Use HTTPS" already redirects
-# browser traffic, but this catches any path that hits the origin directly.
+# :80 — primary server (Cloudflare Flexible mode terminates TLS at the edge,
+# so origin only needs HTTP). If you switch to Full/Strict later, add a :443
+# block with SSL certs and redirect :80 → :443.
 # ---------------------------------------------------------------------------
 server {
   listen 80;
   listen [::]:80;
   server_name ${DOMAIN} www.${DOMAIN};
-
-  # Health check on :80 — handy for monitoring without going through TLS
-  location = /nginx-health {
-    access_log off;
-    return 200 "ok\n";
-    add_header Content-Type text/plain;
-  }
-
-  # Everything else → https
-  location / {
-    return 301 https://$host$request_uri;
-  }
-}
-
-# ---------------------------------------------------------------------------
-# :443 — primary server. Cloudflare Origin Certificate terminates TLS here.
-# ---------------------------------------------------------------------------
-server {
-  listen 443 ssl;
-  listen [::]:443 ssl;
-  http2 on;                              # nginx ≥ 1.25 syntax (replaces `listen … http2`)
-  server_name ${DOMAIN} www.${DOMAIN};
-
-  # Cloudflare Origin Certificate (15-year, CF-only chain — not publicly trusted)
-  # Generated via Cloudflare dashboard → SSL/TLS → Origin Server → Create Certificate.
-  ssl_certificate     /etc/nginx/ssl/jh-photo.cert.pem;
-  ssl_certificate_key /etc/nginx/ssl/jh-photo.key.pem;
-
-  # Modern TLS only
-  ssl_protocols       TLSv1.2 TLSv1.3;
-  ssl_ciphers         HIGH:!aNULL:!MD5;
-  ssl_prefer_server_ciphers off;
-  ssl_session_cache   shared:SSL:10m;
-  ssl_session_timeout 1d;
-  ssl_session_tickets off;
-
-  # Optional hardening: only accept connections authenticated by Cloudflare's
-  # client cert (Authenticated Origin Pulls). Uncomment AFTER enabling AOP in
-  # the Cloudflare dashboard, and after downloading the CF AOP root cert.
-  #   ssl_client_certificate /etc/nginx/ssl/cloudflare-authenticated-origin-pull-ca.pem;
-  #   ssl_verify_client on;
 
   client_max_body_size 10m;              # portfolio is read-only — generous slack
 
@@ -104,6 +59,13 @@ server {
     application/xml
     image/svg+xml
     font/woff2;
+
+  # Health check — handy for monitoring without hitting Next.js
+  location = /nginx-health {
+    access_log off;
+    return 200 "ok\n";
+    add_header Content-Type text/plain;
+  }
 
   # ----- cache: hashed Next.js build assets are immutable for a year ------
   location /_next/static/ {
@@ -132,7 +94,9 @@ server {
     proxy_set_header Host              $host;
     proxy_set_header X-Real-IP         $remote_addr;
     proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;                  # https here on :443
+    # Cloudflare sets X-Forwarded-Proto=https even though origin connection is :80,
+    # so Next.js sees the correct scheme for canonical URLs / redirects.
+    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
     proxy_set_header X-Forwarded-Host  $host;
 
     # Pass CF metadata through (handy for debugging / geo)
@@ -151,12 +115,5 @@ server {
 
     # Reuse upstream connections (overrides the Upgrade-driven Connection above when no upgrade)
     proxy_set_header Connection "";
-  }
-
-  # Health check on https for end-to-end probes
-  location = /nginx-health {
-    access_log off;
-    return 200 "ok\n";
-    add_header Content-Type text/plain;
   }
 }

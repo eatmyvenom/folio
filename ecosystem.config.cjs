@@ -23,7 +23,7 @@ module.exports = {
       max_memory_restart: "512M",
       env: {
         NODE_ENV: "production",
-        PORT: 3000,
+        PORT: 8091,
         HOSTNAME: "127.0.0.1",  // bind loopback only; nginx fronts us
       },
       // Log files (relative to cwd)

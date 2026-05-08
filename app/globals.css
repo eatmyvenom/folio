@@ -65,4 +65,11 @@
     outline-offset: 2px;
     border-radius: 2px;
   }
+
+  /* Native <dialog> backdrop. Tailwind v4's `backdrop:` variant doesn't
+   * emit a rule for this in our setup, so we style it explicitly to
+   * dim the page when the lightbox is open. */
+  dialog::backdrop {
+    background-color: rgb(10 10 10 / 0.9);
+  }
 }

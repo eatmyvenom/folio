@@ -25,7 +25,7 @@ export function Hero() {
           {/* Text column */}
           <div className="md:col-span-7 md:pt-8">
             <p className="font-display text-xs uppercase tracking-[0.3em] text-subtle">
-              Selected work · 2024–2026
+              Portfolio · 2024–2026
             </p>
             <h1 className="mt-6 font-display font-semibold text-ink leading-[0.98] tracking-tight text-[clamp(2.75rem,8vw,5.75rem)]">
               Weddings,
@@ -35,8 +35,8 @@ export function Hero() {
               Events.
             </h1>
             <p className="mt-8 max-w-md text-lg text-muted leading-relaxed">
-              Modern editorial photography in Orange County and wherever the
-              work goes.
+              True to life, with a little punch. Portraits, couples, and
+              lifestyle in Orange County.
             </p>
             <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
               <Link
@@ -57,10 +57,9 @@ export function Hero() {
           {/* Photo column */}
           <div className="md:col-span-5 md:pt-0">
             <PhotoSlot
-              src={undefined /* swap in /portfolio/hero.jpg when ready */}
-              alt="Featured wedding photograph by Jacob Hagan"
+              src="/portfolio/couple-02.jpg"
+              alt="Couple at golden hour on the Orange County coast"
               ratio="4/5"
-              label="hero photo"
               priority
               sizes="(max-width: 768px) 100vw, 40vw"
               className="md:translate-y-6"

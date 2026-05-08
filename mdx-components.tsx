@@ -89,16 +89,19 @@ export const mdxComponents: MDXComponents = {
 
   // Internal links route through next/link; external links open in a
   // new tab with safe rel attributes. mailto: stays inline.
+  // Consumer-provided className wins over the default editorial link style.
   a: ({
     href,
     children,
+    className: customClassName,
     ...props
   }: AnchorHTMLAttributes<HTMLAnchorElement>) => {
     const url = href ?? "";
     const isExternal = /^https?:\/\//i.test(url);
     const isMailto = url.startsWith("mailto:");
-    const className =
+    const defaultClassName =
       "text-ink underline decoration-subtle decoration-1 underline-offset-4 hover:decoration-ink transition";
+    const finalClassName = customClassName || defaultClassName;
 
     if (isExternal) {
       return (
@@ -106,7 +109,7 @@ export const mdxComponents: MDXComponents = {
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className={className}
+          className={finalClassName}
           {...props}
         >
           {children}
@@ -116,14 +119,14 @@ export const mdxComponents: MDXComponents = {
 
     if (isMailto) {
       return (
-        <a href={url} className={className} {...props}>
+        <a href={url} className={finalClassName} {...props}>
           {children}
         </a>
       );
     }
 
     return (
-      <Link href={url} className={className}>
+      <Link href={url} className={finalClassName}>
         {children}
       </Link>
     );
