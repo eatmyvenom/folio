@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "prepare": "husky"
   },
   "dependencies": {
     "@mdx-js/loader": "^3.1.0",
@@ -20,6 +21,8 @@
     "react-photo-album": "^3.6.0"
   },
   "devDependencies": {
+    "@commitlint/cli": "^20.5.3",
+    "@commitlint/config-conventional": "^20.5.3",
     "@tailwindcss/postcss": "^4",
     "@types/mdx": "^2.0.13",
     "@types/node": "^25.6.2",
@@ -27,6 +30,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10.3.0",
     "eslint-config-next": "^16.2.6",
+    "husky": "^9.1.7",
     "tailwindcss": "^4",
     "typescript": "^6.0.3"
   }
