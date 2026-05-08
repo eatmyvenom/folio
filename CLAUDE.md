@@ -133,6 +133,7 @@ Locked-in decisions (don't undo without checking with the user):
 - **Mailto styling.** If you need a mailto button on a page, use `<MailtoButton email="…" />`. Don't inline `<a className="bg-ink ...">` in MDX — Tailwind won't scan it reliably.
 - **`react-photo-album` SSR.** `RowsPhotoAlbum` ships an empty `<div>` in SSR unless `defaultContainerWidth` is set. We use `1120` for the home strip. Match the actual container width of any new use.
 - **ESLint config has a workaround in `eslint.config.mjs`.** It pins `settings.react.version = "19.2"`. Don't remove that pin. Reason: ESLint 10 dropped `RuleContext.getFilename()`, but `eslint-config-next@16.2.6` vendors `eslint-plugin-react@7.37.5` whose `detectReactVersion` codepath still calls the removed API and crashes every rule load. Pinning the version short-circuits detection. The pin can be deleted once `eslint-config-next` ships with a fixed `eslint-plugin-react`.
+- **Don't write `<p className="…">` JSX in MDX.** The `p` component override in `mdx-components.tsx` wraps children in a real `<p>`. When MDX compiles a JSX `<p>`, the resulting tree ends up `<p><p><p>…</p></p></p>` — Next's hydration overlay flags it as "3 Issues". Use `<div className="…">` instead; same visual result, no override clash. Plain markdown paragraphs (no JSX wrapper) work fine because they go through the override exactly once.
 
 ## Running locally
 
@@ -155,6 +156,16 @@ Commits are enforced as **Conventional Commits** via husky + commitlint. Format:
 Types: `feat fix docs style refactor perf test build ci chore revert`. Scope is optional; common project scopes include `home portfolio about packages faq contact hero gallery lightbox filter header footer mdx deploy docs deps ops commits`.
 
 The commit-msg git hook runs `commitlint --edit` and rejects malformed messages. If you see `husky - commit-msg script failed (code 1)`, fix the format and try again. Config lives in `commitlint.config.cjs` (header-max-length lifted to 120, subject-case disabled).
+
+## Workflow conventions
+
+A few patterns established during build, worth honoring on resume:
+
+- **Major dependency bumps go through a worktree branch.** Patch and minor bumps land directly on `main`. Major bumps (e.g. `typescript 5 → 6`, `eslint 9 → 10`) get their own short-lived branch via `git worktree add ../portfolio-site-deps -b deps/<thing>`, where the bump + any compatibility fixes happen in isolation. Once `npm run build` and `npm run lint` are green, fast-forward merge into `main`. Keeps the main checkout deployable while the bump is being sorted.
+- **Three deploy targets, all manual.** Server3 (canonical, via `scripts/deploy.sh`), Vercel (`npx vercel@latest deploy --prod --yes`), Netlify (`npx netlify-cli@latest deploy --build --prod`). The mirrors don't auto-sync from git — you have to run each CLI from the local repo. `.vercel/` and `.netlify/` are gitignored. After a meaningful change you usually want all three; trivial doc-only commits, just server3.
+- **Don't push to remote without an explicit user OK.** Per Jacob's standing instruction, treat every `git push` as a separate authorization. The hook lets you commit; pushing is a separate decision.
+- **History gets rewritten if it leaks identity.** Origin IP, hostname, and the `HAGAN_JACOB_` filename prefix were all retroactively scrubbed via `git filter-branch` after the leak was caught pre-push. If you commit something sensitive, fix it before push (post-push rewrites force-push, which is off-limits per Jacob's rules).
+- **Photos belong in git.** `.git` is currently 17MB; assets fit comfortably. If volume grows past ~100MB consider Git LFS or external storage, but don't preempt the change.
 
 ## Deployment
 
