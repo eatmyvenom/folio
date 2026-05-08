@@ -10,11 +10,19 @@ export const metadata = {
 
 <div className="grid grid-cols-1 md:grid-cols-[60fr_40fr] md:gap-16">
 
-<div>
+<div className="md:col-start-1 md:row-start-1">
 
 <p className="font-display text-xs uppercase tracking-[0.3em] text-subtle">about</p>
 
 # I'm Jacob.
+
+</div>
+
+<div className="my-8 md:my-0 md:col-start-2 md:row-start-1 md:row-span-2 md:sticky md:top-1/2 md:-translate-y-1/2 md:self-start w-full md:max-w-[40vh] md:mx-auto">
+  <PhotoSlot src="/about/jacob.jpg" alt="Jacob Hagan" ratio="4/5" label="jacob" />
+</div>
+
+<div className="md:col-start-1 md:row-start-2">
 
 I shoot portraits, couples, and lifestyle work, mostly in Orange County. If you're thinking about a session, I'd love to chat, even if you're not totally sure what you want yet.
 
@@ -38,10 +46,6 @@ I edit in Capture One because of the control and accuracy. A lot of the work hap
 
 If you're planning something, I'd love to hear about it. The fastest way to reach me is [email](mailto:jacobhagan@outlook.com).
 
-</div>
-
-<div className="mt-10 md:mt-0 md:sticky md:top-1/2 md:-translate-y-1/2 md:self-start w-full md:max-w-[40vh] md:mx-auto">
-  <PhotoSlot src="/about/jacob.jpg" alt="Jacob Hagan" ratio="4/5" label="jacob" />
 </div>
 
 </div>
