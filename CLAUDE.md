@@ -144,6 +144,18 @@ npm run start        # serve the build at :3000
 npm run lint         # eslint
 ```
 
+## Commit messages
+
+Commits are enforced as **Conventional Commits** via husky + commitlint. Format:
+
+```
+<type>(<scope>): <subject>
+```
+
+Types: `feat fix docs style refactor perf test build ci chore revert`. Scope is optional; common project scopes include `home portfolio about packages faq contact hero gallery lightbox filter header footer mdx deploy docs deps ops commits`.
+
+The commit-msg git hook runs `commitlint --edit` and rejects malformed messages. If you see `husky - commit-msg script failed (code 1)`, fix the format and try again. Config lives in `commitlint.config.cjs` (header-max-length lifted to 120, subject-case disabled).
+
 ## Deployment
 
 Operational runbook for the live deploy: **[DEPLOYMENT.md](DEPLOYMENT.md)** — reflects the actual running stack (PM2 + nginx + Cloudflare, served from `127.0.0.1:8091` proxied by nginx :80, Cloudflare in flexible mode). Read this first if you're redeploying, debugging, or rolling back.
