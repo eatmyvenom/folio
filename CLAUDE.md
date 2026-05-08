@@ -4,19 +4,31 @@ Bootstrap doc for future Claude Code sessions resuming this project. Skim it, ju
 
 ## Project
 
-Modern editorial Next.js portfolio site for **Jacob Hagan** (photographer, Orange County, CA). Built for a photography-class assignment (Assignment #6) and deployed live at <https://jacobh.photos>. Self-hosted on Jacob's Linux box behind nginx + Cloudflare. Aesthetic: warm off-white background, bold display type, asymmetric editorial layouts, photo-forward.
+Modern editorial Next.js portfolio site for **Jacob Hagan** (photographer, Orange County, CA). Deployed live at <https://jacobh.photos>. Self-hosted on Jacob's Linux box behind nginx + Cloudflare, with managed mirrors on Vercel and Netlify. Aesthetic: warm off-white background, bold display type, asymmetric editorial layouts, photo-forward.
+
+## Current state
+
+What's actually shipped as of last commit:
+
+- **Live URL**: <https://jacobh.photos> (Cloudflare + nginx + PM2; see `DEPLOYMENT.md`)
+- **Fallback deploys**: <https://portfolio-site-beige-gamma.vercel.app> · <https://jh-photo-mirror.netlify.app>
+- **Pages live**: home, `/portfolio` (curated grid + filter pills), `/about`, `/packages`, `/contact`, `/faq`. The `/portfolio/[slug]` dynamic route exists in code but currently 0 shoots are published.
+- **Photos**: 27 of Jacob's photos in `public/portfolio/` at 2400px long edge. 18 wired into the curated grid. 4 on the home Selected Work strip. 1 personal photo at `public/about/jacob.jpg`.
+- **Repo**: pushed to `git@github.com:eatmyvenom/folio.git`.
+- **Brand decisions locked**: email-only contact, "inquire for pricing" (no numbers), Title Case headlines.
 
 ## Tech stack
 
-- **Framework:** Next.js 16.2.5 (App Router, Turbopack, RSC)
-- **React:** 19.2.4
-- **TypeScript:** 5.x
+- **Framework:** Next.js 16.2.6 (App Router, Turbopack, RSC)
+- **React:** 19.2.6
+- **TypeScript:** 6.x
 - **Styling:** Tailwind CSS **v4** via `@tailwindcss/postcss`. Design tokens live in `app/globals.css` inside an `@theme` block — there is **no `tailwind.config.ts`** and that's intentional. Don't add one; use `@theme` directives.
-- **MDX:** `@next/mdx` for static MDX page files (`app/<route>/page.mdx`); `next-mdx-remote` for filesystem-loaded shoot stories
-- **Photo gallery:** `react-photo-album` 3.6.0 (`RowsPhotoAlbum`) — used by the home page Selected Work strip for justified-row mosaic
+- **MDX:** `@next/mdx` for static MDX page files (`app/<route>/page.mdx`); `next-mdx-remote` ^6 (Vercel rejects v5 at preflight) for filesystem-loaded shoot stories
+- **Photo gallery:** `react-photo-album` 3.6.0 (`RowsPhotoAlbum`) — home Selected Work strip uses it for justified-row mosaic
 - **Fonts:** `next/font/google` — Inter (body) + Bricolage Grotesque (display), CSS variables `--font-body` / `--font-display-family`
 - **Frontmatter:** `gray-matter` for shoot MDX
 - **Lightbox:** native `<dialog>` element, no third-party
+- **Lint:** ESLint 10 (flat config in `eslint.config.mjs`)
 
 ## Repository layout
 
@@ -100,8 +112,9 @@ Locked-in decisions (don't undo without checking with the user):
 
 - **Email only.** No Instagram, no phone, no socials anywhere on the site. Footer = brand mark + email + nav + copyright.
 - **No pricing.** Packages page says `Inquire for pricing` per tier. No `$X` numbers, no `$/mile`, no retainer percentages anywhere.
-- **Title Case** for nav, headlines, UI chrome. Tracking-uppercase chrome labels (e.g. `PORTFOLIO · 2024–2026`, `TIER 01`, `MORE SOON`) stay all-caps via CSS.
-- **Em-dashes**: removed from prose where they read decorative. Kept where they're functional (list separators in markdown bullets, footer chrome). If the user asks for a sentence rewrite and you're tempted to use `—`, prefer a comma, period, or colon instead.
+- **Title Case** for nav, headlines, UI chrome. Lowercase-as-style ("editorial lowercase") was tried and rejected — Jacob feels it reads unprofessional. Tracking-uppercase chrome labels (e.g. `PORTFOLIO · 2024–2026`, `TIER 01`, `MORE SOON`) stay all-caps via CSS.
+- **Em-dashes are removed from prose.** Both Jacob and a friend who reviewed multiple drafts flagged em-dashes as the AI-tell. Use periods, commas, colons, or parentheses instead. **Em-dashes ARE allowed where they serve as formatting** (list separators in markdown bullets like `**term** — value`, footer chrome separators). The rule is mid-sentence prose, not structural punctuation.
+- **Anti-AI-tone rules.** Jacob and his friends catch AI patterns immediately. Avoid: "Shorthand:" / "TL;DR:" lead-ins · balanced "I'd rather X than Y" parallelisms · clever metaphors that feel constructed · empty polished phrases ("captures your story", "cherished moments") · three-adjective brand descriptions · explicit self-praise ("my biggest strength is X"). Do: use Jacob's actual phrases when he gives them ("true to life with a punch", "I shoot for the moment"), shorter direct sentences, frame copy around the client's experience instead of his strengths, no gatekeeping ("the clients I work best with…"), acknowledge that being photographed is intimidating.
 
 ## Photo workflow
 
@@ -119,6 +132,7 @@ Locked-in decisions (don't undo without checking with the user):
 - **Lightbox backdrop** dimming is via the explicit `dialog::backdrop` CSS rule in `globals.css`. If you find a way to make Tailwind 4's `backdrop:` variant emit, you can remove that.
 - **Mailto styling.** If you need a mailto button on a page, use `<MailtoButton email="…" />`. Don't inline `<a className="bg-ink ...">` in MDX — Tailwind won't scan it reliably.
 - **`react-photo-album` SSR.** `RowsPhotoAlbum` ships an empty `<div>` in SSR unless `defaultContainerWidth` is set. We use `1120` for the home strip. Match the actual container width of any new use.
+- **ESLint config has a workaround in `eslint.config.mjs`.** It pins `settings.react.version = "19.2"`. Don't remove that pin. Reason: ESLint 10 dropped `RuleContext.getFilename()`, but `eslint-config-next@16.2.6` vendors `eslint-plugin-react@7.37.5` whose `detectReactVersion` codepath still calls the removed API and crashes every rule load. Pinning the version short-circuits detection. The pin can be deleted once `eslint-config-next` ships with a fixed `eslint-plugin-react`.
 
 ## Running locally
 
@@ -134,12 +148,18 @@ npm run lint         # eslint
 
 Operational runbook for the live deploy: **[DEPLOYMENT.md](DEPLOYMENT.md)** — reflects the actual running stack (PM2 + nginx + Cloudflare, served from `127.0.0.1:8091` proxied by nginx :80, Cloudflare in flexible mode). Read this first if you're redeploying, debugging, or rolling back.
 
+The deploy script `scripts/deploy.sh` does rsync → `npm ci` → `npm run build` → `pm2 restart jh-photo`.
+
+**Two fallback deploys** also exist (managed hosting; deployed via CLI from the local repo):
+- Vercel: <https://portfolio-site-beige-gamma.vercel.app> — `npx vercel@latest deploy --prod --yes`
+- Netlify: <https://jh-photo-mirror.netlify.app> — `npx netlify-cli@latest deploy --build --prod`
+
+Neither is git-remote-wired — manual CLI deploys only. Both reflect whichever version was last pushed via CLI.
+
 Supporting docs:
 - **[deploy/persistence.md](deploy/persistence.md)** — recovery + uptime + log rotation
 - **[deploy/cloudflare.md](deploy/cloudflare.md)** — DNS + SSL setup
 - **[deploy/README.md](deploy/README.md)** — supporting deploy notes
-
-The deploy script `scripts/deploy.sh` does rsync → `npm ci` → `npm run build` → `pm2 restart jh-photo`.
 
 ## Adding content
 

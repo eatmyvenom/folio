@@ -155,20 +155,37 @@ Logs (rotated by PM2 settings, or `pm2 install pm2-logrotate`):
 
 ---
 
-## 8. Troubleshooting
+## 8. Fallback deploys
+
+Two managed-hosting deploys exist as fallbacks alongside the self-hosted primary. Both are auto-built from the local repo via CLI; neither is wired to a git remote yet.
+
+| Mirror | URL | CLI |
+|---|---|---|
+| **Vercel** | <https://portfolio-site-beige-gamma.vercel.app> (production alias) | `npx vercel@latest deploy --prod --yes` |
+| **Netlify** | <https://jh-photo-mirror.netlify.app> | `npx netlify-cli@latest deploy --build --prod` |
+
+Both projects are linked to the local checkout (`.vercel/` and `.netlify/` are gitignored). To redeploy after local changes: run the appropriate CLI from the project root. First-time setup needs an interactive browser login (`vercel login` / `netlify login`); subsequent deploys reuse the cached token.
+
+Vercel rejects `next-mdx-remote` < 6.0.0 at preflight — that's why the dependency is pinned to `^6`. Don't downgrade.
+
+If the primary is unreachable for any reason (server outage, network filtering, expired cert), point inbound traffic at one of the mirrors. They run the same code as `main` at the time of last deploy — there's no automated sync, so a stale mirror will reflect whichever version was last pushed via CLI.
+
+---
+
+## 9. Troubleshooting
 
 | Symptom | First check | Likely cause / fix |
 |---|---|---|
 | **502 Bad Gateway** | `pm2 list`, then `pm2 logs jh-photo` | App crashed or didn't start. Verify `ss -tlnp \| grep 8091` shows node listening. |
 | **Site loads, images don't** | `curl -I -H "Host: jacobh.photos" http://127.0.0.1/_next/image?url=%2Fportfolio%2Fcouple-04.jpg&w=1080&q=75` from server | If origin returns 200 but public URL doesn't → CF cache or SSL mode mismatch. Purge CF cache; verify Flexible mode. |
-| **TLS handshake fails from one network** | Try a different network (mobile hotspot) | Corporate / school firewall doing TLS interception. Not server-fixable. **Known: Jacob's school wifi blocks `jacobh.photos` via FortiGuard category filter.** |
+| **TLS handshake fails from one network** | Try a different network (mobile hotspot) | Corporate firewall doing TLS interception or category-blocking the domain. Not server-fixable; route around or use one of the fallback deploys (§8). |
 | **`pm2: command not found` over SSH** | Yes you forgot — | `export NVM_DIR=$HOME/.nvm && . $NVM_DIR/nvm.sh` first. |
 | **nginx config conflict** | `sudo nginx -T \| grep -E "(server_name\|listen\|default_server)"` | Another site (`lrc`, `open-webui`) claiming default_server or the same hostname. |
 | **Build OOM during `npm run build`** | `free -h` during build | server3 has limited RAM. Build locally, rsync `.next/` over (remove the exclude in deploy.sh) — or add swap. |
 
 ---
 
-## 9. Rollback
+## 10. Rollback
 
 The fastest path is git-side:
 
@@ -184,7 +201,7 @@ Server-side fallback if the local checkout is unavailable: `~/jh-photo/.next/` i
 
 ---
 
-## 10. Backup / disaster recovery
+## 11. Backup / disaster recovery
 
 - **Code**: in git, locally + on `server3:~/jh-photo`. Push regularly.
 - **Photos**: master copies are the originals on Jacob's Mac at `~/Desktop/folio/FixedSize/` (per `_manifest.json`). The repo's `public/portfolio/` contains the resized derivatives that ship to the site.
@@ -193,7 +210,7 @@ Server-side fallback if the local checkout is unavailable: `~/jh-photo/.next/` i
 
 ---
 
-## 11. Security notes
+## 12. Security notes
 
 - **CF Flexible** = CF↔origin is plaintext HTTP. Anyone with the origin IP (`<ORIGIN_IP>`) can hit nginx directly, bypassing Cloudflare. Static portfolio content makes the risk minor.
 - **Future hardening** (in priority order):
@@ -204,7 +221,7 @@ Server-side fallback if the local checkout is unavailable: `~/jh-photo/.next/` i
 
 ---
 
-## 12. References
+## 13. References
 
 - [`deploy/nginx.conf.example`](deploy/nginx.conf.example) — source template (uses `${DOMAIN}`)
 - [`deploy/cloudflare.md`](deploy/cloudflare.md) — DNS + Origin Cert path for hardening
