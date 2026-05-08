@@ -65,7 +65,18 @@ echo "==> remote build + pm2"
 ssh $SSH_OPTS "$SERVER" bash -se <<REMOTE
 set -euo pipefail
 
-cd "$SERVER_PATH"
+# Source nvm — non-interactive ssh shells don't read ~/.zshrc, so node and
+# pm2 won't be on PATH otherwise.
+export NVM_DIR="\$HOME/.nvm"
+if [ -s "\$NVM_DIR/nvm.sh" ]; then
+  # shellcheck disable=SC1091
+  . "\$NVM_DIR/nvm.sh"
+fi
+
+# Tilde-expand SERVER_PATH if the caller passed ~/foo. Quoted "$SERVER_PATH"
+# in cd would treat the tilde literally; ${var/#~/HOME} swaps it for \$HOME.
+TARGET_PATH="${SERVER_PATH/#\~/\$HOME}"
+cd "\$TARGET_PATH"
 
 mkdir -p logs
 
